@@ -1,8 +1,11 @@
+using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using DividaApi.Data;
 using DividaApi.Models;
 using DividaApi.DTOs;
+
 
 namespace DividaApi.Controllers
 {
@@ -18,31 +21,55 @@ namespace DividaApi.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> CreateContribuinte(ContribuinteRequest requestDto)
+       public async Task<IActionResult> Contribuinte(ContribuinteRequest requestDto)
         {
-         
+            if (!Regex.IsMatch(requestDto.Nome, @"^[a-zA-ZáàâãéèêíïóôõöúçñÁÀÂÃÉÈÊÍÏÓÔÕÖÚÇÑ\s]+$"))
+            {
+                ModelState.AddModelError("Nome", "O nome deve conter apenas letras, acentos e espaços.");
+            }
+
+            var cpfCnpjLimpo = requestDto.CpfCnpj
+                .Replace(".", "").Replace("-", "").Replace("/", "");
+
+            if (string.IsNullOrWhiteSpace(cpfCnpjLimpo))
+            {
+                 ModelState.AddModelError("CpfCnpj", "O CPF/CNPJ é obrigatório.");
+            }
+            else if (!Regex.IsMatch(cpfCnpjLimpo, @"^[0-9]+$"))
+            {
+                ModelState.AddModelError("CpfCnpj", "O CPF/CNPJ possui caracteres inválidos. Apenas números e os símbolos '.', '-', '/' são permitidos.");
+            }
+            else if (cpfCnpjLimpo.Length != 11 && cpfCnpjLimpo.Length != 14)
+            {
+                ModelState.AddModelError("CpfCnpj", "O CPF/CNPJ deve ter 11 dígitos (CPF) ou 14 dígitos (CNPJ) após a remoção dos símbolos.");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState); 
+            }
+            
+
             var contribuinte = new Contribuinte
             {
                 Nome = requestDto.Nome,
-                CpfCnpj = requestDto.CpfCnpj
+                CpfCnpj = cpfCnpjLimpo 
             };
 
-    
+       
             _context.Contribuintes.Add(contribuinte);
             await _context.SaveChangesAsync();
 
-   
+  
             var responseDto = new ContribuinteResponse
             {
                 Id = contribuinte.Id,
                 Nome = contribuinte.Nome,
-                CpfCnpj = contribuinte.CpfCnpj
+                CpfCnpj = contribuinte.CpfCnpj 
             };
-
 
             return CreatedAtAction(nameof(GetContribuinte), new { id = contribuinte.Id }, responseDto);
         }
-
         [HttpGet]
         public async Task<IActionResult> GetContribuintes()
         {
